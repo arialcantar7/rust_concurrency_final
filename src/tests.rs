@@ -309,3 +309,64 @@ fn compare_solution_with_baseline() {
         100.0 * (baseline - candidate) / baseline
     );
 }
+
+#[test]
+fn fit_aware_dispatch_skips_blocking_head_job() {
+    let mut policy = Solution::default();
+
+    policy.push(WaitingTask {
+        task: Task {
+            id: 1,
+            kind: TaskKind::Io,
+            duration_ms: 20,
+            cpu_cost: 35,
+        },
+        arrived_at: Duration::ZERO,
+    });
+
+    policy.push(WaitingTask {
+        task: Task {
+            id: 2,
+            kind: TaskKind::Io,
+            duration_ms: 20,
+            cpu_cost: 10,
+        },
+        arrived_at: Duration::ZERO,
+    });
+
+    let selected = policy
+        .pop(Capacity { slots: 1, budget: 20 }, Duration::ZERO)
+        .unwrap();
+
+    assert_eq!(selected.task.id, 2);
+    assert_eq!(policy.len(), 1);
+
+    let remaining = policy
+        .pop(Capacity { slots: 1, budget: 100 }, Duration::ZERO)
+        .unwrap();
+
+    assert_eq!(remaining.task.id, 1);
+}
+#[test]
+fn workers_execute_tasks_concurrently() {
+    let mut jobs = tasks(8, 10);
+
+    for job in &mut jobs {
+        job.duration_ms = 100;
+    }
+
+    let result = run_tasks(jobs, Duration::ZERO);
+
+    assert_eq!(result.counters.completed, 8);
+
+    let has_overlap = result.tasks.iter().enumerate().any(|(i, first)| {
+        result.tasks.iter().skip(i + 1).any(|second| {
+            first.start < second.finish && second.start < first.finish
+        })
+    });
+
+    assert!(
+        has_overlap,
+        "Expected at least two workers to execute tasks concurrently"
+    );
+}

@@ -20,13 +20,8 @@ impl Policy for Solution {
     }
 
     fn pop(&mut self, f: Capacity, _t: Duration) -> Option<WaitingTask> {
-        if self.q.is_empty() {
-            return None;
-        }
-        if f.fits(&self.q[0]) {
-            return self.q.pop_front();
-        }
-        None // front job doesnt fit so everybody waits. NO CUTTING
+        let i = self.q.iter().position(|j| f.fits(j))?;
+        self.q.remove(i)
     }
 
     fn len(&self) -> usize {
@@ -79,7 +74,15 @@ impl Solution {
         p: Arc<Pool>,
     ) -> Vec<TaskRecord> {
         let mut v = Vec::new();
-        while let Ok(x) = rx.lock().unwrap().recv() {
+        loop {
+            let received = {
+                let receiver = rx.lock().unwrap();
+                receiver.recv()
+            };
+
+            let Ok(x) = received else {
+                break;
+            };
             let t = x.task;
             let a = p.start_task(w, &t);
             t.run();
