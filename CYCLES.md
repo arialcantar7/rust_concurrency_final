@@ -26,6 +26,13 @@ My first compilation attempt failed because I referenced t.cpu_cost while the fu
 Before the change, 10 tests passed and 7 failed. After the change, 14 tests passed and 3 failed. The tests involving expensive CPU jobs, budget waiting, invalid policies, and worker wake-ups now passed. This indicated that the resource reservation change corrected several problems.
 Through this attempt, I learned that dispatching a job and starting its execution are separate events. Resources must be reserved as soon as a job is dispatched so that the scheduler does not allocate more capacity than is available.
 
+Attempt 2 – Fixing the Manager Shutdown Condition
+
+After completing the resource reservation fix, I worked on the three remaining failing tests. I suspected that the manager was stopping too early when there were temporarily no waiting jobs, even though the producer had not finished submitting all the jobs.
+
+I examined the should_stop() function and changed its condition so the manager would only stop when the waiting queue was empty and the producer had finished submitting jobs. This prevents the manager from shutting down during gaps between job arrivals.
+
+I ran cargo test --all-targets again after making the change. All 17 active tests passed, with only one ignored test. This included the three tests that had previously failed. I learned that an empty queue does not necessarily mean the program is finished. The manager must also know whether the producer has completed its work.
 Step 3: 
 
 
