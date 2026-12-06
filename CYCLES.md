@@ -1,4 +1,4 @@
-Step 0:
+## Step 0:
 I started by reading the README to understand the project and what I was expected to accomplish. I wanted to see the condition of the existing program before making changes, so I ran the original tests. However, I encountered an error because Cargo was not installed in my GitHub Codespace. I consulted AI, which helped me identify that Rust was missing. I installed Rust using Rustup, verified that Cargo was working, and ran the tests again.
 
 The original test results showed 10 passing tests, 7 failing tests, and 1 ignored test. I examined the failure messages and noticed several problems. One test showed that seven jobs costing 35 units each were dispatched, even though the maximum budget was 100. Their combined cost was 245 units. Other tests showed that jobs scheduled to arrive later were not being completed. I also noticed that the output repeatedly showed Worker 2 executing jobs one after another, making me question whether all eight workers were actually working in parallel.
@@ -7,7 +7,7 @@ I wasn't initially sure what was causing these problems, so I consulted AI to he
 
 
 
-Step 1:
+## Step 1:
 I examined CLIENT.md and src/solution.rs to understand how the job scheduler works. The service has a producer that submits jobs, a manager that decides which jobs to dispatch, and eight workers that execute them. I found that the original scheduler uses a VecDeque and follows FIFO scheduling, meaning the oldest job is considered first. However, the policy only checks the first waiting job, which can prevent smaller jobs from running when the first job does not fit the available capacity.
 
 I also examined the resource reservation functions and noticed that CPU budget is reserved in on_start() instead of on_dispatch(). This does not follow the client's resource reservation requirements. Additionally, I investigated the worker synchronization and shutdown functions. The workers share a receiver protected by a Mutex, and the original implementation holds the receiver lock while processing a job. This can prevent other workers from receiving jobs during that time. The should_stop() function may also allow the manager to stop before the producer has finished submitting future jobs.
@@ -15,7 +15,8 @@ I also examined the resource reservation functions and noticed that CPU budget i
 I learned that the original FIFO scheduling policy can cause head-of-line blocking. For example, if the first job costs 35 units but only 20 units are available, the scheduler cannot dispatch it. However, it also does not check the smaller jobs behind it that could fit. This causes available resources to go unused and can increase the total completion time. After comparing the implementation with CLIENT.md, I identified resource management, worker synchronization, shutdown behavior, and scheduling efficiency as the main areas that needed improvement.
 
 
-2. Engagement – Cycle 1: Fixing the Existing Implementation
+## Step 2. Engagement 
+
 Attempt 1 – Fixing CPU Budget Reservation
 After examining the original implementation, I decided to fix the resource reservation problem first. The original on_dispatch() function reserved a worker slot but did not reserve the job's CPU budget until on_start(). This allowed the scheduler to dispatch more expensive jobs than the available budget permitted.
 I consulted AI to understand how the reservation should work. AI explained that the budget needed to be reserved when the job was dispatched rather than when execution started. I modified on_dispatch() to add the task's CPU cost to cpu_reserved and updated on_start() so it would no longer reserve the same budget twice. My first compilation attempt failed because I referenced t.cpu_cost while the function parameter was still named _t. Rust returned error E0425 because it could not find the variable t. I corrected the parameter name and compiled the project successfully.
@@ -40,7 +41,7 @@ After completing the implementation and testing, I ran the benchmark to compare 
 
 
 
-Step 3: 
+## Step 3: 
 Jaime Carrizales:
 After reviewing Jaime Carrizales's progress, I noticed that we approached some of the problems in a different order and explored different ways to improve the scheduler. We both moved the CPU budget reservation into on_dispatch() and corrected the manager's shutdown condition. However, Jaime chose to fix worker synchronization before changing the scheduling policy, while I worked on fit-aware scheduling first and then fixed worker synchronization. Comparing our approaches helped me see that there are different ways to work through the same problems, even when we are trying to reach the same result. Jaime explained that one issue with the workers was that the receiver's Mutex lock was being held while a job was running. This prevented other workers from receiving jobs while the current worker was busy. He changed the code so the lock was only held long enough to receive a job, allowing the worker to process it without blocking the other workers. After this change, his tests showed 17 passed, 0 failed, and 1 ignored, with an execution time of about 0.52 seconds. This helped me better understand how holding a lock for too long can limit concurrency. I made a similar change in my own solution, which allowed multiple workers to receive and execute jobs at the same time.
 
@@ -71,7 +72,7 @@ One suggestion I have is to include benchmark results for Separate Queues and Sh
 
 
 
-Step 4: Reflections
+## Step 4: Reflections
 
 This project helped me understand how different parts of a concurrent program depend on each other. At first, 7 of the original tests were failing, and I had to figure out which parts of the scheduler were causing the problems. I learned that fixing one issue does not always solve everything because resource management, scheduling, worker synchronization, and program shutdown all affect how the system behaves.
 
